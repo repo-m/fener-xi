@@ -88,8 +88,39 @@
   }
   const titleFor = (name) => (cleanName(name) ? cleanName(name) + ' · ' : '') + "Tüm Zamanların Fenerbahçe 11'i";
 
+  // Era strings: "2004–2012", "1947–1964", "1990'lar" (decade), "2026–günümüz" (still there),
+  // several spells "1990–1995, 2000–2003", or empty. Returns {start, end} over all spells,
+  // or null when no year is found. An open spell ends at Infinity.
+  function eraSpan(era) {
+    const re = /(\d{4})(['’]l[ae]r)?(?:\s*[–-]\s*(\d{4}|günümüz))?/gi;
+    let start = null, end = null, m;
+    const str = String(era || '');
+    while ((m = re.exec(str)) !== null) {
+      const y = Number(m[1]);
+      let e = y;
+      if (m[3]) e = m[3].toLowerCase() === 'günümüz' ? Infinity : Number(m[3]);
+      else if (m[2]) e = y + 9; // "1990'lar" = the whole decade
+      start = start === null ? y : Math.min(start, y);
+      end = end === null ? e : Math.max(end, e);
+    }
+    return start === null ? null : { start, end };
+  }
+  const cmpDesc = (x, y) => (x === y ? 0 : x < y ? 1 : -1);
+  // Picker order: current squad first, then newest (end year, then start year) first, then name.
+  // Players with no years go last, alphabetically.
+  function comparePlayers(a, b) {
+    if (!!a.cur !== !!b.cur) return a.cur ? -1 : 1;
+    const sa = eraSpan(a.era), sb = eraSpan(b.era);
+    if (!sa !== !sb) return sa ? -1 : 1;
+    if (sa && sb) {
+      const d = cmpDesc(sa.end, sb.end) || cmpDesc(sa.start, sb.start);
+      if (d) return d;
+    }
+    return String(a.name).localeCompare(String(b.name), 'tr');
+  }
+
   const api = { FORMATIONS, DEFAULT_FORMATION, POS_LABEL, isFormation, slotsFor, emptyXI, isUsed, place,
-    switchFormation, isComplete, cleanName, encode, decode, titleFor };
+    switchFormation, isComplete, cleanName, encode, decode, titleFor, eraSpan, comparePlayers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (global) global.FX_XI = api;
 })(typeof window !== 'undefined' ? window : undefined);

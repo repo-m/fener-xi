@@ -146,3 +146,32 @@ test('index.html: local assets carry one shared ?v= cache-busting version', () =
   assert.equal(vs.length, 4);
   assert.equal(new Set(vs).size, 1);
 });
+
+test('eraSpan reads ranges, decades, open spells and empty eras', () => {
+  assert.deepEqual(X.eraSpan('2004–2012'), { start: 2004, end: 2012 });
+  assert.deepEqual(X.eraSpan('1947–1964'), { start: 1947, end: 1964 });
+  assert.deepEqual(X.eraSpan("1990'lar"), { start: 1990, end: 1999 });
+  assert.deepEqual(X.eraSpan('2026–günümüz'), { start: 2026, end: Infinity });
+  assert.deepEqual(X.eraSpan('1990–1995, 2000–2003'), { start: 1990, end: 2003 });
+  assert.deepEqual(X.eraSpan('1910'), { start: 1910, end: 1910 });
+  assert.equal(X.eraSpan(''), null);
+  assert.equal(X.eraSpan(undefined), null);
+});
+
+test('comparePlayers: current squad first, then newest era, then name, undated last', () => {
+  const P = (name, era, cur) => ({ name, era, cur: !!cur });
+  const list = [
+    P('Zeki', '1947–1964'),
+    P('Ahmet', '2004–2012'),
+    P('Nihat', '2026–günümüz', 1),
+    P('Bora', '1990\'lar'),
+    P('Cem', ''),
+    P('Ali', '2004–2012'),
+    P('Berk', '2004–2008'),
+    P('Yusuf', '2026–günümüz', 1),
+    P('Aziz', '1947–1964'),
+  ];
+  const names = list.slice().sort(X.comparePlayers).map((p) => p.name);
+  assert.deepEqual(names, ['Nihat', 'Yusuf', 'Ahmet', 'Ali', 'Berk', 'Bora', 'Aziz', 'Zeki', 'Cem']);
+  assert.ok(X.comparePlayers(P('A', '2004–2012'), P('A', '2004–2012')) === 0);
+});

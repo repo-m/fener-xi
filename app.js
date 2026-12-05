@@ -130,8 +130,8 @@
     const q = norm($('search').value.trim());
     const cur = editing === COACH ? state.coach : editing === PRES ? state.president : state.xi[editing];
     let src, note = '';
-    if (editing === COACH) src = COACHES.slice().reverse();
-    else if (editing === PRES) src = PRESIDENTS.slice().reverse();
+    if (editing === COACH) src = COACHES;
+    else if (editing === PRES) src = PRESIDENTS;
     else if (q) src = PLAYERS; // search covers ALL players, any slot
     else {
       const pos = X.slotsFor(state.formation)[editing].pos;
@@ -146,9 +146,8 @@
       li.firstChild.addEventListener('click', () => choose(null));
       list.appendChild(li);
     }
-    let items = q ? src.filter((p) => p.key.includes(q)) : src;
-    // current squad first (stable sort keeps the rest in order)
-    if (editing >= 0) items = items.filter((p) => p.cur).concat(items.filter((p) => !p.cur));
+    // current squad first, then newest to oldest (see X.comparePlayers)
+    let items = (q ? src.filter((p) => p.key.includes(q)) : src.slice()).sort(X.comparePlayers);
     const total = items.length;
     if (total > MAX_ROWS) items = items.slice(0, MAX_ROWS);
     const frag = document.createDocumentFragment();
