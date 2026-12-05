@@ -46,16 +46,21 @@
   const isComplete = (xi) => xi.length === 11 && xi.every(Boolean);
   const cleanName = (n) => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 
+  // Hash format: f=formation & p=11 player ids & n=name & c=coach id & b=president (başkan) id.
+  // c and b are optional, so links made before they existed still decode.
   function encode(state) {
     const p = new URLSearchParams();
     p.set('f', state.formation);
     p.set('p', state.xi.map((v) => v || '-').join(','));
     const n = cleanName(state.name);
     if (n) p.set('n', n);
+    if (state.coach) p.set('c', state.coach);
+    if (state.president) p.set('b', state.president);
     return p.toString();
   }
-  // Returns {formation, xi, name} or null if the hash is not a valid XI.
-  function decode(hash, validIds) {
+  // Returns {formation, xi, name, coach, president} or null if the hash is not a valid XI.
+  // extra = { coaches: [ids], presidents: [ids] } (optional); unknown coach/president ids are dropped, not fatal.
+  function decode(hash, validIds, extra) {
     const s = String(hash || '').replace(/^#/, '');
     if (!s) return null;
     let p;
@@ -73,7 +78,13 @@
       seen.add(v);
       xi.push(v);
     }
-    return { formation: f, xi, name: cleanName(p.get('n')) };
+    const pick = (key, list) => {
+      const v = p.get(key);
+      if (!v) return null;
+      return !list || list.indexOf(v) >= 0 ? v : null;
+    };
+    return { formation: f, xi, name: cleanName(p.get('n')),
+      coach: pick('c', extra && extra.coaches), president: pick('b', extra && extra.presidents) };
   }
   const titleFor = (name) => (cleanName(name) ? cleanName(name) + ' · ' : '') + "Tüm Zamanların Fenerbahçe 11'i";
 

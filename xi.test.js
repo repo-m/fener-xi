@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const X = require('./xi.js');
-const { PLAYERS } = require('./players.js');
+const { PLAYERS, COACHES, PRESIDENTS } = require('./players.js');
 
 test('every formation has 11 slots, 1 GK, inside the pitch', () => {
   for (const k of Object.keys(X.FORMATIONS)) {
@@ -18,8 +18,33 @@ test('every formation has 11 slots, 1 GK, inside the pitch', () => {
 test('player data is unique and well formed', () => {
   const ids = new Set(PLAYERS.map((p) => p.id));
   assert.equal(ids.size, PLAYERS.length);
-  assert.ok(PLAYERS.every((p) => p.name && p.era && X.POS_LABEL[p.pos]));
-  for (const pos of ['GK', 'DEF', 'MID', 'FWD']) assert.ok(PLAYERS.filter((p) => p.pos === pos).length >= 3);
+  assert.ok(PLAYERS.every((p) => p.name && !/^Q\d+$/.test(p.name) && typeof p.era === 'string' && (X.POS_LABEL[p.pos] || p.pos === 'ANY')));
+  for (const pos of ['GK', 'DEF', 'MID', 'FWD']) assert.ok(PLAYERS.filter((p) => p.pos === pos).length >= 10);
+  assert.ok(PLAYERS.length > 400);
+  assert.ok(PLAYERS.some((p) => p.pos === 'ANY'));
+});
+
+test('ids are unique across players, coaches and presidents; lists are non-empty', () => {
+  assert.ok(COACHES.length > 20 && PRESIDENTS.length > 10);
+  const all = [].concat(PLAYERS, COACHES, PRESIDENTS).map((p) => p.id);
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(COACHES.concat(PRESIDENTS).every((p) => p.name && p.era));
+});
+
+test('famous players look right', () => {
+  const by = (id) => PLAYERS.find((p) => p.id === id);
+  assert.equal(by('volkan').pos, 'GK');
+  assert.equal(by('rustu').pos, 'GK');
+  assert.equal(by('lefter').pos, 'FWD');
+  assert.equal(by('alex').pos, 'MID');
+  assert.match(by('volkan').era, /^2002/);
+  assert.match(by('lefter').era, /^1947/);
+});
+
+test('every id of the first (hand-written) version still exists', () => {
+  const old = 'rustu volkan livakovic lugano roberto-carlos gokhan-gonul hasan-ali umit-ozat bruno-alves kjaer kadlec caner soyuncu ferdi osayi alex emre topal selcuk aurelio oguz ridvan baroni meireles diego josef valbuena ozan-tufan mert-hakan fred yuksek szymanski tadic lefter can-bartu zeki-riza cemil aykut tuncay semih deivid anelka sow kuyt emenike van-persie nani dzeko en-nesyri talisca'.split(' ');
+  const ids = new Set(PLAYERS.map((p) => p.id));
+  for (const id of old) assert.ok(ids.has(id), id);
 });
 
 test('place enforces uniqueness and allows re-pick of same slot', () => {
@@ -50,9 +75,31 @@ test('encode/decode round trip', () => {
   const ids = PLAYERS.map((p) => p.id);
   const xi = X.emptyXI('4-2-3-1');
   xi[0] = 'dzeko'; xi[10] = 'volkan';
-  const state = { formation: '4-2-3-1', xi, name: "Babamın 11'i & ğüşiö" };
+  const state = { formation: '4-2-3-1', xi, name: "Babamın 11'i & ğüşiö", coach: null, president: null };
   const back = X.decode('#' + X.encode(state), ids);
   assert.deepEqual(back, state);
+});
+
+test('encode/decode with coach and president', () => {
+  const ids = PLAYERS.map((p) => p.id);
+  const extra = { coaches: COACHES.map((c) => c.id), presidents: PRESIDENTS.map((c) => c.id) };
+  const state = { formation: '4-4-2', xi: X.emptyXI('4-4-2'), name: 'x', coach: COACHES[0].id, president: PRESIDENTS[0].id };
+  assert.deepEqual(X.decode(X.encode(state), ids, extra), state);
+  assert.deepEqual(X.decode(X.encode(Object.assign({}, state, { coach: null })), ids, extra).coach, null);
+  // unknown coach/president ids are ignored, link still valid
+  const bad = X.decode('f=4-4-2&p=' + Array(11).fill('-').join(',') + '&c=nobody&b=nobody', ids, extra);
+  assert.equal(bad.coach, null); assert.equal(bad.president, null);
+});
+
+test('old-format links (no coach/president) still decode', () => {
+  const ids = PLAYERS.map((p) => p.id);
+  const extra = { coaches: COACHES.map((c) => c.id), presidents: PRESIDENTS.map((c) => c.id) };
+  const old = '#f=4-3-3&p=alex,volkan,lefter,-,-,-,-,-,-,-,-&n=Babam';
+  const r = X.decode(old, ids, extra);
+  assert.equal(r.formation, '4-3-3');
+  assert.deepEqual(r.xi.slice(0, 3), ['alex', 'volkan', 'lefter']);
+  assert.equal(r.name, 'Babam');
+  assert.equal(r.coach, null); assert.equal(r.president, null);
 });
 
 test('decode rejects bad input', () => {
