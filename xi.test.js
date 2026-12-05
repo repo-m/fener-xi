@@ -116,3 +116,33 @@ test('titleFor and cleanName', () => {
   assert.equal(X.titleFor('  '), "Tüm Zamanların Fenerbahçe 11'i");
   assert.equal(X.cleanName('a'.repeat(100)).length, 40);
 });
+
+test('current squad is present with real positions and a badge flag', () => {
+  const by = (id) => PLAYERS.find((p) => p.id === id);
+  const cur = PLAYERS.filter((p) => p.cur);
+  assert.ok(cur.length >= 25, 'current squad size ' + cur.length);
+  assert.ok(cur.every((p) => ['GK', 'DEF', 'MID', 'FWD'].includes(p.pos) && /günümüz$/.test(p.era)));
+  for (const pos of ['GK', 'DEF', 'MID', 'FWD']) assert.ok(cur.some((p) => p.pos === pos), pos);
+  assert.equal(by('milan-skriniar').pos, 'DEF');
+  assert.equal(by('romelu-lukaku').pos, 'FWD');
+  assert.equal(by('n-golo-kante').pos, 'MID');
+  assert.equal(by('tarik-cetin').pos, 'GK');
+  assert.ok(by('milan-skriniar').cur && by('yuksek').cur && by('mert-hakan').cur);
+  assert.ok(!by('volkan').cur);
+  // coach and president of the current season
+  assert.ok(COACHES.some((c) => c.id === 'td-emre-belozoglu' && /günümüz/.test(c.era)));
+  assert.ok(PRESIDENTS.some((c) => c.id === 'bs-aziz-yildirim' && /günümüz/.test(c.era)));
+});
+
+test('no duplicate ids or duplicate normalised names', () => {
+  const fold = (s) => s.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  assert.equal(new Set(PLAYERS.map((p) => p.id)).size, PLAYERS.length);
+  assert.equal(new Set(PLAYERS.map((p) => fold(p.name))).size, PLAYERS.length);
+});
+
+test('index.html: local assets carry one shared ?v= cache-busting version', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  const vs = [...html.matchAll(/(?:style\.css|players\.js|xi\.js|app\.js)\?v=([\w.-]+)/g)].map((m) => m[1]);
+  assert.equal(vs.length, 4);
+  assert.equal(new Set(vs).size, 1);
+});

@@ -147,6 +147,8 @@
       list.appendChild(li);
     }
     let items = q ? src.filter((p) => p.key.includes(q)) : src;
+    // current squad first (stable sort keeps the rest in order)
+    if (editing >= 0) items = items.filter((p) => p.cur).concat(items.filter((p) => !p.cur));
     const total = items.length;
     if (total > MAX_ROWS) items = items.slice(0, MAX_ROWS);
     const frag = document.createDocumentFragment();
@@ -157,6 +159,7 @@
       const b = document.createElement('button'); b.type = 'button';
       b.innerHTML = '<span class="pn"></span><span class="pe"></span>';
       b.firstChild.textContent = p.name + (used ? ' (seçili)' : '');
+      if (p.cur) { const g = document.createElement('span'); g.className = 'badge'; g.textContent = 'Güncel'; b.firstChild.appendChild(g); }
       b.lastChild.textContent = (editing >= 0 && p.pos !== 'ANY' && q ? X.POS_LABEL[p.pos] + ' · ' : '') + p.era;
       b.addEventListener('click', () => (used ? toast('Bu oyuncu zaten sahada') : choose(p.id)));
       li.appendChild(b); frag.appendChild(li);
