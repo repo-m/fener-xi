@@ -4,7 +4,16 @@
   const PLAYERS = window.FX_PLAYERS;
   const BY_ID = {};
   PLAYERS.forEach((p) => { BY_ID[p.id] = p; });
+  const COACHES = window.FX_COACHES, PRESIDENTS = window.FX_PRESIDENTS;
   const IDS = PLAYERS.map((p) => p.id);
+  const EXTRA = { coaches: COACHES.map((p) => p.id), presidents: PRESIDENTS.map((p) => p.id) };
+  const CO = {}, PR = {};
+  COACHES.forEach((p) => { CO[p.id] = p; });
+  PRESIDENTS.forEach((p) => { PR[p.id] = p; });
+  // Precomputed search keys keep typing fast with ~700 entries on a phone.
+  const norm = (s) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ø/g, 'o').replace(/đ/g, 'd');
+  [PLAYERS, COACHES, PRESIDENTS].forEach((l) => l.forEach((p) => { p.key = norm(p.name); }));
+  const MAX_ROWS = 60;
   const SHORT = {
     alex: 'Alex', 'roberto-carlos': 'Roberto Carlos', lefter: 'Lefter', 'can-bartu': 'Can Bartu',
     'van-persie': 'Van Persie', diego: 'Diego', josef: 'Josef', emre: 'Emre', 'zeki-riza': 'Zeki Rıza',
@@ -18,15 +27,18 @@
   const $ = (id) => document.getElementById(id);
   const URL_BASE = 'https://repo-m.github.io/fener-xi/';
 
-  let state = { formation: X.DEFAULT_FORMATION, xi: X.emptyXI(X.DEFAULT_FORMATION), name: '' };
+  const blank = () => ({ formation: X.DEFAULT_FORMATION, xi: X.emptyXI(X.DEFAULT_FORMATION), name: '', coach: null, president: null });
+  let state = blank();
   let readOnly = false;
+  // editing: -1 closed, >=0 pitch slot index, COACH / PRES for the bench slots.
+  const COACH = -2, PRES = -3;
   let editing = -1;
 
   // ---------- storage ----------
   const KEY = 'fener-xi-v1';
   function save() { try { localStorage.setItem(KEY, X.encode(state)); } catch (e) {} }
   function load() {
-    try { return X.decode(localStorage.getItem(KEY), IDS); } catch (e) { return null; }
+    try { return X.decode(localStorage.getItem(KEY), IDS, EXTRA); } catch (e) { return null; }
   }
 
   // ---------- render ----------
@@ -71,6 +83,21 @@
     const n = state.xi.filter(Boolean).length;
     $('count').innerHTML = readOnly ? '' : (n === 11 ? '<b>11/11</b> – 11\'in hazır!' : '<b>' + n + '/11</b> oyuncu seçildi');
     $('shareImg').disabled = $('shareLink').disabled = n === 0;
+    renderBench();
+  }
+  function renderBench() {
+    const defs = [['benchCoach', 'Teknik Direktör', state.coach && CO[state.coach], COACH],
+      ['benchPres', 'Başkan', state.president && PR[state.president], PRES]];
+    defs.forEach(([id, label, who, mode]) => {
+      const b = $(id);
+      b.hidden = readOnly && !who;
+      b.className = 'bench-slot' + (who ? ' filled' : '') + (readOnly ? ' ro' : '');
+      b.innerHTML = '<span class="bl"></span><span class="bn"></span>';
+      b.firstChild.textContent = label;
+      b.lastChild.textContent = who ? who.name : '+ seç';
+      b.onclick = readOnly ? null : () => openSheet(mode);
+    });
+    $('bench').hidden = readOnly && !state.coach && !state.president;
   }
   function renderAll(animate) {
     renderFormations(); renderSlots(animate);
@@ -81,8 +108,9 @@
   // ---------- sheet ----------
   function openSheet(i) {
     editing = i;
-    const pos = X.slotsFor(state.formation)[i].pos;
-    $('sheetTitle').textContent = X.POS_LABEL[pos] + ' seç';
+    $('sheetTitle').textContent = i === COACH ? 'Teknik Direktör seç' : i === PRES ? 'Başkan seç'
+      : X.POS_LABEL[X.slotsFor(state.formation)[i].pos] + ' seç';
+    $('search').placeholder = i >= 0 ? 'Tüm oyuncular: ara…' : 'Ara…';
     $('search').value = '';
     renderList();
     $('sheetBg').hidden = false;
@@ -95,14 +123,21 @@
     $('sheetBg').classList.remove('on'); $('sheet').classList.remove('on');
     $('sheet').setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
-    setTimeout(() => { if (editing < 0) $('sheetBg').hidden = true; }, 300);
+    setTimeout(() => { if (editing === -1) $('sheetBg').hidden = true; }, 300);
   }
-  const norm = (s) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ø/g, 'o').replace(/đ/g, 'd');
   function renderList() {
-    if (editing < 0) return;
-    const pos = X.slotsFor(state.formation)[editing].pos;
+    if (editing === -1) return;
     const q = norm($('search').value.trim());
-    const cur = state.xi[editing];
+    const cur = editing === COACH ? state.coach : editing === PRES ? state.president : state.xi[editing];
+    let src, note = '';
+    if (editing === COACH) src = COACHES.slice().reverse();
+    else if (editing === PRES) src = PRESIDENTS.slice().reverse();
+    else if (q) src = PLAYERS; // search covers ALL players, any slot
+    else {
+      const pos = X.slotsFor(state.formation)[editing].pos;
+      src = PLAYERS.filter((p) => p.pos === pos);
+      note = 'Başka pozisyondan biri için yukarıdan ara';
+    }
     const list = $('list');
     list.innerHTML = '';
     if (cur) {
@@ -111,24 +146,35 @@
       li.firstChild.addEventListener('click', () => choose(null));
       list.appendChild(li);
     }
-    const items = PLAYERS.filter((p) => p.pos === pos && (!q || norm(p.name).includes(q)));
+    let items = q ? src.filter((p) => p.key.includes(q)) : src;
+    const total = items.length;
+    if (total > MAX_ROWS) items = items.slice(0, MAX_ROWS);
+    const frag = document.createDocumentFragment();
     items.forEach((p) => {
       const li = document.createElement('li');
-      const used = X.isUsed(state.xi, p.id, editing);
+      const used = editing >= 0 && X.isUsed(state.xi, p.id, editing);
       li.className = (used ? 'used ' : '') + (p.id === cur ? 'cur' : '');
       const b = document.createElement('button'); b.type = 'button';
       b.innerHTML = '<span class="pn"></span><span class="pe"></span>';
       b.firstChild.textContent = p.name + (used ? ' (seçili)' : '');
-      b.lastChild.textContent = p.era;
+      b.lastChild.textContent = (editing >= 0 && p.pos !== 'ANY' && q ? X.POS_LABEL[p.pos] + ' · ' : '') + p.era;
       b.addEventListener('click', () => (used ? toast('Bu oyuncu zaten sahada') : choose(p.id)));
-      li.appendChild(b); list.appendChild(li);
+      li.appendChild(b); frag.appendChild(li);
     });
+    list.appendChild(frag);
     if (!items.length) list.insertAdjacentHTML('beforeend', '<li class="empty">Bulunamadı</li>');
+    else if (total > MAX_ROWS) list.insertAdjacentHTML('beforeend', '<li class="empty">' + (total - MAX_ROWS) + ' sonuç daha – aramayı daralt</li>');
+    else if (note) list.insertAdjacentHTML('beforeend', '<li class="empty">' + note + '</li>');
   }
   function choose(id) {
-    const next = X.place(state.xi, editing, id);
-    if (!next) return;
-    state.xi = next; save(); closeSheet(); renderSlots(false);
+    if (editing === COACH) state.coach = id;
+    else if (editing === PRES) state.president = id;
+    else {
+      const next = X.place(state.xi, editing, id);
+      if (!next) return;
+      state.xi = next;
+    }
+    save(); closeSheet(); renderSlots(false);
   }
 
   // ---------- toast ----------
@@ -154,7 +200,7 @@
   }
 
   function drawCanvas() {
-    const W = 1080, H = 1440, c = document.createElement('canvas');
+    const W = 1080, H = 1560, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d');
     const font = (w, s) => w + ' ' + s + 'px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
@@ -209,12 +255,25 @@
         g.setLineDash([10, 8]); g.lineWidth = 5; g.strokeStyle = '#FFED00'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
       }
     });
+    // bench: Teknik Direktör + Başkan
+    [['Teknik Direktör', state.coach && CO[state.coach], px], ['Başkan', state.president && PR[state.president], px + pw / 2 + 10]].forEach(([lab, who, bx]) => {
+      const bw2 = pw / 2 - 10, by = 1280, bh2 = 100;
+      g.fillStyle = 'rgba(255,255,255,.08)'; rr(bx, by, bw2, bh2, 22); g.fill();
+      g.lineWidth = 3; g.strokeStyle = who ? '#FFED00' : 'rgba(255,237,0,.45)';
+      if (!who) g.setLineDash([10, 8]); rr(bx, by, bw2, bh2, 22); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#9aa6d1'; g.font = font('600', 24); g.fillText(lab, bx + bw2 / 2, by + 36);
+      let sz = 34; g.font = font('700', sz); const t = who ? who.name : '—';
+      while (g.measureText(t).width > bw2 - 30 && sz > 18) { sz -= 2; g.font = font('700', sz); }
+      g.fillStyle = who ? '#fff' : '#7f8bb8'; g.fillText(t, bx + bw2 / 2, by + 80);
+    });
     g.fillStyle = '#FFED00'; g.font = font('700', 34);
-    g.fillText('repo-m.github.io/fener-xi', W / 2, 1330);
+    g.fillText('repo-m.github.io/fener-xi', W / 2, 1448);
     g.fillStyle = '#9aa6d1'; g.font = font('500', 26);
-    g.fillText('Senin 11\'in nasıl? Sen de kur.', W / 2, 1375);
-    g.font = font('400', 22); g.fillStyle = '#7f8bb8';
-    g.fillText('Resmi değildir · Taraftar projesi · Made by m · built with Claude', W / 2, 1412);
+    g.fillText('Senin 11\'in nasıl? Sen de kur.', W / 2, 1490);
+    g.font = font('400', 20); g.fillStyle = '#7f8bb8';
+    g.fillText('Resmi değildir · Taraftar projesi · Made by m · built with Claude', W / 2, 1526);
+    g.font = font('400', 17);
+    g.fillText('Oyuncu verileri: Wikipedia & Wikidata (CC BY-SA 4.0)', W / 2, 1550);
     return c;
   }
   async function shareImage() {
@@ -249,7 +308,7 @@
     readOnly = false;
     $('controls').hidden = false; $('actions').hidden = false; $('viewActions').hidden = true;
     $('sub').hidden = false; $('viewtitle').hidden = true;
-    state = load() || { formation: X.DEFAULT_FORMATION, xi: X.emptyXI(X.DEFAULT_FORMATION), name: '' };
+    state = load() || blank();
     renderAll(true);
   }
 
@@ -258,18 +317,18 @@
   $('shareImg').addEventListener('click', shareImage);
   $('shareLink').addEventListener('click', shareLink);
   $('reset').addEventListener('click', () => {
-    if (!state.xi.some(Boolean) || confirm('Sahadaki tüm oyuncular silinsin mi?')) { state.xi = X.emptyXI(state.formation); save(); renderSlots(true); }
+    if (!(state.xi.some(Boolean) || state.coach || state.president) || confirm('Sahadaki tüm oyuncular silinsin mi?')) { state.xi = X.emptyXI(state.formation); state.coach = state.president = null; save(); renderSlots(true); }
   });
   $('build').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); enterEdit(); window.scrollTo(0, 0); });
   $('sheetClose').addEventListener('click', closeSheet);
   $('sheetBg').addEventListener('click', closeSheet);
   $('search').addEventListener('input', renderList);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editing >= 0) closeSheet(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && editing !== -1) closeSheet(); });
   window.addEventListener('hashchange', () => {
-    const s = X.decode(location.hash, IDS);
+    const s = X.decode(location.hash, IDS, EXTRA);
     if (s) enterReadOnly(s);
   });
 
-  const fromHash = X.decode(location.hash, IDS);
+  const fromHash = X.decode(location.hash, IDS, EXTRA);
   if (fromHash) enterReadOnly(fromHash); else enterEdit();
 })();
