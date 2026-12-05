@@ -64,6 +64,9 @@ def qid_of(cell):
     m = re.search(r'\{\{sortname\|([^}|]*)\|([^}|]*)', cell, re.I)
     return QIDS.get((m.group(1).strip() + ' ' + m.group(2).strip())) if m else None
 
+# ---- positions/years for Wikidata players (positions.json from fetch-positions.py; optional)
+POSD = load('positions.json') if os.path.exists(os.path.join(raw, 'positions.json')) else {}
+
 # ---- main players
 t = wt('players.json')
 t = t[t.index('==List of players=='):]
@@ -102,13 +105,18 @@ for bnd in load('wd.json')['results']['bindings']:
     e = extra.get(k)
     if e is None and k in extra:
         continue
-    e = extra.setdefault(k, {'name': lab, 'pos': 'ANY', 'from': None, 'to': None, 'src': 'wd', 'qid': qid})
+    e = extra.setdefault(k, {'name': lab, 'pos': (POSD.get(qid) or {}).get('pos') or 'ANY', 'from': None, 'to': None, 'src': 'wd', 'qid': qid})
     yr = lambda k: (re.match(r'-?(\d{4})-', bnd[k]['value']) or [None, None])[1] if k in bnd else None
     if yr('s') and not e['from']:
         e['from'] = int(yr('s'))
         if yr('e'):
             e['to'] = int(yr('e'))
 extra = {k: v for k, v in extra.items() if v}
+# years from the enwiki infobox fill gaps where Wikidata has no start date
+for v in extra.values():
+    d = POSD.get(v['qid']) or {}
+    if not v['from'] and d.get('from'):
+        v['from'], v['to'] = d['from'], d.get('to')
 # one entry per QID inside Wikidata too (same person under two labels)
 byq = {}
 for k, v in list(extra.items()):
@@ -253,7 +261,7 @@ L.append("//   https://en.wikipedia.org/wiki/List_of_Fenerbah%C3%A7e_S.K._presid
 L.append("//   https://en.wikipedia.org/wiki/Fenerbah%C3%A7e_S.K._(football) and the 2026%E2%80%9327 season article (current squad)")
 L.append("//   https://www.wikidata.org/wiki/Q6601875 (club item; players via P54, occupation P106=Q937857)")
 L.append("// License: https://creativecommons.org/licenses/by-sa/4.0/ (Wikipedia text), https://creativecommons.org/publicdomain/zero/1.0/ (Wikidata)")
-L.append("// Format: [id, name, era, pos, cur?]; pos is GK/DEF/MID/FWD or ANY (position unknown, from Wikidata); cur=1: in the current first-team squad.")
+L.append("// Format: [id, name, era, pos, cur?]; pos is GK/DEF/MID/FWD or ANY (position unknown); cur=1: in the current first-team squad.")
 L.append("(function (global) {")
 L.append("  const P = (r) => ({ id: r[0], name: r[1], era: r[2], pos: r[3], cur: !!r[4] });")
 L.append("  const PLAYERS = [")

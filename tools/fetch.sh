@@ -11,3 +11,4 @@ curl -s -A "$UA" -G 'https://query.wikidata.org/sparql' --data-urlencode 'format
 w 'Fenerbah%C3%A7e_S.K._(football)' club.json
 w '2026%E2%80%9327_Fenerbah%C3%A7e_S.K._season' season.json
 python3 "$(dirname "$0")/fetch-qids.py" "$D"
+python3 "$(dirname "$0")/fetch-positions.py" "$D"

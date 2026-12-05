@@ -22,6 +22,9 @@ test('player data is unique and well formed', () => {
   for (const pos of ['GK', 'DEF', 'MID', 'FWD']) assert.ok(PLAYERS.filter((p) => p.pos === pos).length >= 10);
   assert.ok(PLAYERS.length > 400);
   assert.ok(PLAYERS.some((p) => p.pos === 'ANY'));
+  assert.ok(PLAYERS.filter((p) => p.pos === 'ANY').length < 150, 'most Wikidata players should have a position');
+  const kim = PLAYERS.find((p) => p.id === 'kim-min-jae');
+  assert.ok(kim && kim.name === 'Kim Min-jae' && kim.pos === 'DEF' && kim.era === '2021–2022');
 });
 
 test('ids are unique across players, coaches and presidents; lists are non-empty', () => {
