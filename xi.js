@@ -1,0 +1,84 @@
+'use strict';
+// Pure logic for Fener XI: formations, uniqueness, hash encode/decode.
+(function (global) {
+  // x,y in % of the pitch (y=0 top / attack, y=100 bottom / own goal).
+  const row = (pos, y, xs) => xs.map((x) => ({ pos, x, y }));
+  const FORMATIONS = {
+    '4-4-2': { label: '4-4-2', slots: [].concat(
+      row('FWD', 14, [34, 66]), row('MID', 38, [14, 38, 62, 86]),
+      row('DEF', 64, [14, 38, 62, 86]), row('GK', 88, [50])) },
+    '4-3-3': { label: '4-3-3', slots: [].concat(
+      row('FWD', 14, [18, 50, 82]), row('MID', 40, [26, 50, 74]),
+      row('DEF', 65, [14, 38, 62, 86]), row('GK', 88, [50])) },
+    '4-2-3-1': { label: '4-2-3-1', slots: [].concat(
+      row('FWD', 12, [50]), row('MID', 30, [18, 50, 82]), row('MID', 50, [34, 66]),
+      row('DEF', 69, [14, 38, 62, 86]), row('GK', 90, [50])) },
+    '3-5-2': { label: '3-5-2', slots: [].concat(
+      row('FWD', 14, [34, 66]), row('MID', 38, [12, 31, 50, 69, 88]),
+      row('DEF', 65, [22, 50, 78]), row('GK', 88, [50])) },
+  };
+  const DEFAULT_FORMATION = '4-3-3';
+  const POS_LABEL = { GK: 'Kaleci', DEF: 'Defans', MID: 'Orta saha', FWD: 'Forvet' };
+  const MAX_NAME = 40;
+
+  const isFormation = (k) => Object.prototype.hasOwnProperty.call(FORMATIONS, k);
+  const slotsFor = (k) => (isFormation(k) ? FORMATIONS[k] : FORMATIONS[DEFAULT_FORMATION]).slots;
+  const emptyXI = (k) => slotsFor(k).map(() => null);
+
+  function isUsed(xi, id, exceptIdx) {
+    return xi.some((v, i) => v === id && i !== exceptIdx);
+  }
+  // Returns a new XI; a player already placed elsewhere is not allowed (returns null).
+  function place(xi, idx, id) {
+    if (idx < 0 || idx >= xi.length) return null;
+    if (id !== null && isUsed(xi, id, idx)) return null;
+    const next = xi.slice();
+    next[idx] = id;
+    return next;
+  }
+  // When formation changes, keep players where the position group still has room.
+  function switchFormation(xi, from, to) {
+    const old = slotsFor(from);
+    const pool = { GK: [], DEF: [], MID: [], FWD: [] };
+    old.forEach((s, i) => { if (xi[i]) pool[s.pos].push(xi[i]); });
+    return slotsFor(to).map((s) => pool[s.pos].shift() || null);
+  }
+  const isComplete = (xi) => xi.length === 11 && xi.every(Boolean);
+  const cleanName = (n) => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+
+  function encode(state) {
+    const p = new URLSearchParams();
+    p.set('f', state.formation);
+    p.set('p', state.xi.map((v) => v || '-').join(','));
+    const n = cleanName(state.name);
+    if (n) p.set('n', n);
+    return p.toString();
+  }
+  // Returns {formation, xi, name} or null if the hash is not a valid XI.
+  function decode(hash, validIds) {
+    const s = String(hash || '').replace(/^#/, '');
+    if (!s) return null;
+    let p;
+    try { p = new URLSearchParams(s); } catch (e) { return null; }
+    const f = p.get('f');
+    if (!isFormation(f)) return null;
+    const parts = (p.get('p') || '').split(',');
+    if (parts.length !== 11) return null;
+    const ok = validIds ? new Set(validIds) : null;
+    const seen = new Set();
+    const xi = [];
+    for (const v of parts) {
+      if (v === '-' || v === '') { xi.push(null); continue; }
+      if ((ok && !ok.has(v)) || seen.has(v)) return null;
+      seen.add(v);
+      xi.push(v);
+    }
+    return { formation: f, xi, name: cleanName(p.get('n')) };
+  }
+  const titleFor = (name) => (cleanName(name) ? cleanName(name) + ' · ' : '') + "Tüm Zamanların Fenerbahçe 11'i";
+
+  const api = { FORMATIONS, DEFAULT_FORMATION, POS_LABEL, isFormation, slotsFor, emptyXI, isUsed, place,
+    switchFormation, isComplete, cleanName, encode, decode, titleFor };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (global) global.FX_XI = api;
+})(typeof window !== 'undefined' ? window : undefined);
