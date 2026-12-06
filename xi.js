@@ -20,6 +20,7 @@
   const DEFAULT_FORMATION = '4-3-3';
   const POS_LABEL = { GK: 'Kaleci', DEF: 'Defans', MID: 'Orta saha', FWD: 'Forvet' };
   const MAX_NAME = 40;
+  const DEFAULT_NAME = "Benim 11'im";
 
   const isFormation = (k) => Object.prototype.hasOwnProperty.call(FORMATIONS, k);
   const slotsFor = (k) => (isFormation(k) ? FORMATIONS[k] : FORMATIONS[DEFAULT_FORMATION]).slots;
@@ -120,7 +121,7 @@
   }
 
   const api = { FORMATIONS, DEFAULT_FORMATION, POS_LABEL, isFormation, slotsFor, emptyXI, isUsed, place,
-    switchFormation, isComplete, cleanName, encode, decode, titleFor, eraSpan, comparePlayers };
+    switchFormation, isComplete, cleanName, DEFAULT_NAME, encode, decode, titleFor, eraSpan, comparePlayers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (global) global.FX_XI = api;
 })(typeof window !== 'undefined' ? window : undefined);

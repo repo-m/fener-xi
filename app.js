@@ -212,7 +212,7 @@
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     // title
     g.fillStyle = '#FFED00';
-    const title = state.name ? X.cleanName(state.name) : '';
+    const title = X.cleanName(state.name) || X.DEFAULT_NAME;
     let size = 64; g.font = font('800', size);
     while (title && g.measureText(title).width > W - 120 && size > 30) { size -= 2; g.font = font('800', size); }
     if (title) g.fillText(title, W / 2, 100);

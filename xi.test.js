@@ -78,7 +78,7 @@ test('encode/decode round trip', () => {
   const ids = PLAYERS.map((p) => p.id);
   const xi = X.emptyXI('4-2-3-1');
   xi[0] = 'dzeko'; xi[10] = 'volkan';
-  const state = { formation: '4-2-3-1', xi, name: "Babamın 11'i & ğüşiö", coach: null, president: null };
+  const state = { formation: '4-2-3-1', xi, name: "Benim 11'im & ğüşiö", coach: null, president: null };
   const back = X.decode('#' + X.encode(state), ids);
   assert.deepEqual(back, state);
 });
@@ -97,11 +97,11 @@ test('encode/decode with coach and president', () => {
 test('old-format links (no coach/president) still decode', () => {
   const ids = PLAYERS.map((p) => p.id);
   const extra = { coaches: COACHES.map((c) => c.id), presidents: PRESIDENTS.map((c) => c.id) };
-  const old = '#f=4-3-3&p=alex,volkan,lefter,-,-,-,-,-,-,-,-&n=Babam';
+  const old = '#f=4-3-3&p=alex,volkan,lefter,-,-,-,-,-,-,-,-&n=Benim';
   const r = X.decode(old, ids, extra);
   assert.equal(r.formation, '4-3-3');
   assert.deepEqual(r.xi.slice(0, 3), ['alex', 'volkan', 'lefter']);
-  assert.equal(r.name, 'Babam');
+  assert.equal(r.name, 'Benim');
   assert.equal(r.coach, null); assert.equal(r.president, null);
 });
 
@@ -115,7 +115,7 @@ test('decode rejects bad input', () => {
 });
 
 test('titleFor and cleanName', () => {
-  assert.equal(X.titleFor("Babam"), "Babam · Tüm Zamanların Fenerbahçe 11'i");
+  assert.equal(X.titleFor("Benim"), "Benim · Tüm Zamanların Fenerbahçe 11'i");
   assert.equal(X.titleFor('  '), "Tüm Zamanların Fenerbahçe 11'i");
   assert.equal(X.cleanName('a'.repeat(100)).length, 40);
 });
